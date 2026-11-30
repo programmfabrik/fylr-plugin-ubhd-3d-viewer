@@ -83,8 +83,8 @@ out
 .nuxt
 dist
 .output
-src/webfrontend/rti-dist/vendor/
-src/webfrontend/rti-dist/skin/
+src/webfrontend/openlime-dist/vendor/
+src/webfrontend/openlime-dist/skin/
 
 # Gatsby files
 .cache/

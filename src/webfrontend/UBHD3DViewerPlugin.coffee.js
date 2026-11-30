@@ -111,7 +111,7 @@ UBHD3DViewerPlugin = class UBHD3DViewerPlugin extends AssetDetail {
     }
     urls = {
       pageUrl: new URL('viewer-dist/index.html', pluginBaseUrl).href,
-      rtiPageUrl: new URL('rti-dist/index.html', pluginBaseUrl).href
+      rtiPageUrl: new URL('openlime-dist/index.html', pluginBaseUrl).href
     };
     console.debug('[UBHD3DViewerPlugin] getViewerUrls:', urls);
     return urls;

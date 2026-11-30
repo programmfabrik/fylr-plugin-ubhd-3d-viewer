@@ -60,7 +60,7 @@ getViewerUrls: ->
     pluginBaseUrl = @getPluginBaseUrl()
     return null unless pluginBaseUrl?
     pageUrl: new URL('viewer-dist/', pluginBaseUrl).href
-    rtiPageUrl: new URL('rti-dist/index.html', pluginBaseUrl).href
+    rtiPageUrl: new URL('openlime-dist/index.html', pluginBaseUrl).href
 ```
 
 Diese Methode gibt ein Objekt mit zwei URLs zurück: die eine für den THREE.js basierten Viewer, die andere für RTI-Dateien (hier gibt es eine eigene Library: OpenLIME)
