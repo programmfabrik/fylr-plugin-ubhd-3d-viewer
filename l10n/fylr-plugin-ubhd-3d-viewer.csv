@@ -1,3 +1,23 @@
 key,de-DE,en-US
+server.config.name.system.ubhd_3d_viewer,UBHD 3D Viewer,UBHD 3D Viewer
+server.config.name.system.ubhd_3d_viewer|hint,Globale Viewer-Auswahl. Nach dem Speichern neu laden. Rezepte bleiben unveraendert. Formate schraenken nur UBHD ein.,Global viewer selection. Reload after saving. Recipes remain unchanged. Formats only restrict UBHD.
+server.config.parameter.system.ubhd_3d_viewer.use_ubhd.label,Viewer-Auswahl,Viewer selection
+server.config.parameter.system.ubhd_3d_viewer.use_ubhd.checkbox,UBHD statt nativem 3D Viewer verwenden,Use UBHD instead of the native 3D viewer
+server.config.parameter.system.ubhd_3d_viewer.format_obj.label,OBJ,OBJ
+server.config.parameter.system.ubhd_3d_viewer.format_obj.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.format_glb.label,GLB,GLB
+server.config.parameter.system.ubhd_3d_viewer.format_glb.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.format_gltf.label,glTF,glTF
+server.config.parameter.system.ubhd_3d_viewer.format_gltf.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.format_ply.label,PLY (als Nexus),PLY (as Nexus)
+server.config.parameter.system.ubhd_3d_viewer.format_ply.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.format_nxs.label,NXS,NXS
+server.config.parameter.system.ubhd_3d_viewer.format_nxs.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.format_nxz.label,NXZ,NXZ
+server.config.parameter.system.ubhd_3d_viewer.format_nxz.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.format_rti.label,RTI,RTI
+server.config.parameter.system.ubhd_3d_viewer.format_rti.checkbox,Im UBHD 3D Viewer anzeigen,Show in UBHD 3D Viewer
+server.config.parameter.system.ubhd_3d_viewer.auto_start.label,Automatischer Start,Automatic start
+server.config.parameter.system.ubhd_3d_viewer.auto_start.checkbox,UBHD 3D Viewer automatisch starten,Start UBHD 3D Viewer automatically
 ubhd.asset.detail.360degrees|text,360°,360°
 ubhd.asset.detail.360degrees|icon,fa-eye,fa-eye

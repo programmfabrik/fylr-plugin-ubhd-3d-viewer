@@ -1,5 +1,39 @@
 PLUGIN_ID = 'fylr-plugin-ubhd-3d-viewer'
 PLUGIN_SCRIPT_SRC = if typeof document isnt 'undefined' then document.currentScript?.src else null
+DEFAULT_FORMATS = ['obj', 'glb', 'gltf', 'ply', 'nxs', 'nxz', 'rti']
+NATIVE_VIEWER_ADAPTER_READY = false
+
+viewerSettings = ->
+	ez5?.session?.config?.base?.plugin?[PLUGIN_ID]?.config?.ubhd_3d_viewer
+
+useUBHDViewer = ->
+	selected = viewerSettings()?.use_ubhd
+	return true unless selected?
+	return selected if typeof selected is 'boolean'
+	console.error('[UBHD3DViewerPlugin] Invalid global viewer selection.', selected)
+	false
+
+installNativeViewerSwitch = ->
+	nativeViewer = if typeof SplatViewer isnt 'undefined' then SplatViewer else null
+	supported = nativeViewer? and ez5.version?('6')
+	supported = supported and ['getButtonLocaKey', 'startAutomatically', 'start', 'destroy'].every((name) -> typeof nativeViewer.prototype[name] is 'function')
+	unless supported
+		console.error('[UBHD3DViewerPlugin] Unsupported native viewer API. UBHD disabled to avoid conflicting viewers.')
+		return false
+	prototype = SplatViewer.prototype
+	return true if prototype.__ubhdGlobalSwitchInstalled
+	# fylr instantiates SplatViewer directly, outside the plugin registry.
+	for name in ['getButtonLocaKey', 'startAutomatically', 'start']
+		do (name) ->
+			original = prototype[name]
+			prototype[name] = (args...) ->
+				if useUBHDViewer()
+					console.warn('[UBHD3DViewerPlugin] Native viewer start blocked by global selection.') if name is 'start'
+					return false if name is 'startAutomatically'
+					return
+				original.apply(this, args)
+	prototype.__ubhdGlobalSwitchInstalled = true
+	true
 
 ###
 # UBHD3DViewerPlugin
@@ -22,6 +56,19 @@ class UBHD3DViewerPlugin extends AssetDetail
 	constructor: (args...) ->
 		super(args...)
 		@viewerModulePromise = null
+		@viewerGeneration = 0
+		@viewerIframe = null
+		@probeControllers = new Set()
+
+	destroy: ->
+		@viewerGeneration += 1
+		controller.abort() for controller from @probeControllers
+		@probeControllers.clear()
+		if @viewerIframe?
+			@viewerIframe.src = 'about:blank'
+			@viewerIframe.remove()
+			@viewerIframe = null
+		super()
 
 	# jQuery-Objekte und CUI-Wrapper verpacken DOM-Elemente in eigene Strukturen,
 	# sodass der Rest des Plugins nicht direkt mit rohen DOM-Elementen arbeiten kann.
@@ -116,31 +163,47 @@ class UBHD3DViewerPlugin extends AssetDetail
 	# Prueft, ob eine Asset-URL mit den aktuellen Rechten grundsaetzlich erreichbar ist.
 	# Die Funktion versucht bevorzugt HEAD und faellt bei Bedarf auf einen kleinen GET-Request zurueck.
 	__probeUrlStatus: (url) ->
-		new Promise (resolve) ->
+		new Promise (resolve) =>
 			return resolve(null) unless url
+			controller = if window.AbortController? then new window.AbortController() else null
+			@probeControllers.add(controller) if controller?
+			settled = false
+			finish = (status) =>
+				return if settled
+				settled = true
+				clearTimeout(timer)
+				@probeControllers.delete(controller) if controller?
+				resolve(status)
+			timer = setTimeout((->
+				controller?.abort()
+				console.error('[UBHD3DViewerPlugin] Asset URL probe timed out.', url)
+				finish(408)
+			), 10000)
 
 			logResult = (status) ->
 				console.debug('[UBHD3DViewerPlugin] __probeUrlStatus:', status, url)
-				resolve(status)
+				finish(status)
 
 			try
 				if window.fetch?
 					headOpts = { method: 'HEAD', cache: 'no-store', credentials: 'include' }
 					getOpts = { method: 'GET', cache: 'no-store', credentials: 'include', headers: { 'Range': 'bytes=0-0' } }
+					headOpts.signal = getOpts.signal = controller.signal if controller?
 					fetch(url, headOpts).then((res) ->
 						status = res.status
 						if status == 405 or status == 501
 							fetch(url, getOpts).then((r2) -> logResult(r2.status)).catch((err) ->
 								console.warn('[UBHD3DViewerPlugin] __probeUrlStatus: GET fallback failed for', url, err)
-								resolve(null)
+								finish(null)
 							)
 						else
 							logResult(status)
 					).catch((err) ->
+						return finish(408) if controller?.signal.aborted
 						console.warn('[UBHD3DViewerPlugin] __probeUrlStatus: HEAD failed for', url, err)
 						fetch(url, getOpts).then((r2) -> logResult(r2.status)).catch((err2) ->
 							console.warn('[UBHD3DViewerPlugin] __probeUrlStatus: GET fallback also failed for', url, err2)
-							resolve(null)
+							finish(null)
 						)
 					)
 					return
@@ -155,7 +218,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 			catch err
 				console.warn('[UBHD3DViewerPlugin] __probeUrlStatus: unexpected error probing', url, err)
 
-			resolve(null)
+			finish(null)
 
 	# Waehlt aus mehreren moeglichen Assets den ersten vernuenftig erreichbaren Kandidaten aus.
 	# Unsichere Ergebnisse werden gesammelt und erst verwendet, wenn kein klarer Treffer existiert.
@@ -169,8 +232,10 @@ class UBHD3DViewerPlugin extends AssetDetail
 
 			unknown = []
 			idx = 0
+			generation = @viewerGeneration
 
 			checkNext = =>
+				return resolve(null) unless generation is @viewerGeneration
 				if idx >= candidates.length
 					chosen = unknown[0] ? null
 					if chosen
@@ -213,6 +278,46 @@ class UBHD3DViewerPlugin extends AssetDetail
 		return version.url if version.url?
 		return version.versions?.original?.url if version.versions?.original?.url?
 		null
+
+	viewerSettings: ->
+		viewerSettings()
+
+	enabledFormats: ->
+		settings = @viewerSettings()
+		formats = []
+		for format in DEFAULT_FORMATS
+			enabled = settings?["format_#{format}"]
+			if not enabled? or enabled is true
+				formats.push(format)
+			else if enabled isnt false
+				console.error("[UBHD3DViewerPlugin] Invalid viewer setting for #{format}.", enabled)
+		formats
+
+	originalFormat: (variant) ->
+		filename = variant?.original_filename
+		if typeof filename is 'string' and /\.rti\.zip$/i.test(filename)
+			return 'rti'
+
+		extension = if typeof filename is 'string' then @getExtension(filename) else null
+		extension ?= variant?.versions?.original?.extension?.toLowerCase()
+		extension ?= variant?.extension?.toLowerCase()
+		return 'rti' if extension in ['rti', 'ptm']
+		return extension if extension in DEFAULT_FORMATS
+
+		if extension is 'zip'
+			versions = Object.values(variant?.versions or {})
+			return 'rti' if versions.some((version) -> version?.name is 'viewer_rti' and version?.class_extension is 'archive.unpack.zip')
+			return 'gltf' if versions.some((version) -> version?.name is 'gltf' and version?.class_extension is 'archive.unpack.zip')
+		null
+
+	isVariantEnabled: (variant) ->
+		return false unless NATIVE_VIEWER_ADAPTER_READY and useUBHDViewer()
+		formats = @enabledFormats()
+		format = @originalFormat(variant)
+		return format in formats if format?
+		return true if DEFAULT_FORMATS.every((item) -> item in formats)
+		console.warn('[UBHD3DViewerPlugin] Cannot determine original format; viewer disabled for this asset.')
+		false
 
 	modelTypeForExtension: (extension) ->
 		switch extension?.toLowerCase()
@@ -280,7 +385,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 
 	# Uebersetzt eine einzelne FYLR-Version in das interne AssetInfo-Format des Plugins.
 	# Erkannt werden hier die relevanten GLB- und glTF-Varianten inklusive Priorisierung.
-	__processVersion: (version, variantFilename = '') ->
+	__processVersion: (version, variantFilename = '', versionName = '') ->
 		assetInfo =
 			type: null
 			url: null
@@ -289,6 +394,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 			defaults: ''
 
 		return false unless version?
+		return false if version._not_allowed or version.status in ['failed', 'error', 'deleted']
 
 		if version.name == 'gltf' and version.class_extension == 'archive.unpack.zip'
 			assetInfo.type = 'gltf'
@@ -327,6 +433,9 @@ class UBHD3DViewerPlugin extends AssetDetail
 		assetInfo.url = @__bestVersionUrl(version)
 		assetInfo.extension = extension
 		assetInfo.prio = prio
+		assetInfo.prio += 100 if versionName in ['viewer', 'viewer_nexus']
+		assetInfo.prio += 200 if versionName is 'original' and extension is 'nxz'
+		assetInfo.url = null if version.status? and version.status isnt 'done'
 
 		assetInfo
 
@@ -351,11 +460,15 @@ class UBHD3DViewerPlugin extends AssetDetail
 
 		for variant in variants
 			variantFilename = variant.original_filename or ''
-			for version in Object.values(variant.versions or {})
+			enabled = null
+			for versionName, version of variant.versions or {}
 				if version.original_filename == '3D_viewer.json'
 					defaults = version.versions?.original?.url
-				else
-					processed = @__processVersion(version, variantFilename)
+				else if (enabled ?= @isVariantEnabled(variant))
+					processed = @__processVersion(version, variantFilename, versionName)
+					if processed and versionName is 'original' and processed.extension is 'glb'
+						if variant.technical_metadata?.UBHD_3D_GLB_COMPRESSED?.draco_compressed is 1
+							processed.prio += 200
 					if processed and processed.type and not processed.url
 						hasTypeWithoutUrl = true
 					candidates.push(processed) if processed and processed.url
@@ -403,7 +516,12 @@ class UBHD3DViewerPlugin extends AssetDetail
 	# Query-Parameter oder Hash-Fragmente werden dabei fuer die Erkennung ignoriert.
 
 	startAutomatically: ->
-		true
+		return false unless NATIVE_VIEWER_ADAPTER_READY and useUBHDViewer()
+		autoStart = @viewerSettings()?.auto_start
+		return true if not autoStart?
+		return autoStart if typeof autoStart is 'boolean'
+		console.error('[UBHD3DViewerPlugin] Invalid automatic start configuration.', autoStart)
+		false
 
 	# Durchlaeuft beliebige verschachtelte Datenstrukturen und sammelt moegliche Modell-URLs ein.
 	# Rekursionstiefe und WeakSet verhindern Endlosschleifen bei zyklischen oder tiefen Objekten.
@@ -429,6 +547,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 			return results
 
 		return results unless typeof value is 'object'
+		return results if value._not_allowed or (value.status? and value.status isnt 'done')
 		return results if seen.has(value)
 		seen.add(value)
 
@@ -454,6 +573,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 
 		score += 40 if /(^|\.)(url|href|download|downloadurl|file|original|source|target)$/.test(pathText)
 		score += 20 if /(version|versions|derived|files|asset|original|source)/.test(pathText)
+		score += 100 if /(^|\.)(viewer|viewer_nexus)(\.|$)/.test(pathText)
 		score -= 120 if /(preview|poster|thumbnail|thumb|icon|logo|image)/.test(pathText)
 
 		score
@@ -462,7 +582,15 @@ class UBHD3DViewerPlugin extends AssetDetail
 	# Damit kann der Viewer auch dann noch starten, wenn keine regulare EAS-Variante gefunden wurde.
 	fallbackAssetInfo: (asset) ->
 		source = asset?.value ? asset
-		candidates = @collectModelUrlCandidates(source)
+		variants = if asset instanceof Asset then asset.getSiblingsFromData() else null
+		if not variants?.length
+			if source?.versions? or source?.original_filename? or source?.extension?
+				variants = [source]
+			else
+				variants = Object.values(source or {})
+		candidates = []
+		for variant in variants when @isVariantEnabled(variant)
+			@collectModelUrlCandidates(variant, new WeakSet(), 0, [], candidates)
 		return null unless candidates.length
 
 		bestCandidate = candidates
@@ -570,12 +698,15 @@ class UBHD3DViewerPlugin extends AssetDetail
 		)
 
 		container.appendChild(iframe)
+		@viewerIframe = iframe
 		Promise.resolve(iframe)
 
 	# Startet den Markup-Aufbau und entscheidet zwischen lokalen und nachgeladenen Asset-Daten.
 	# Falls noetig, wird zuerst eine vollstaendige Serverabfrage angestossen und danach gerendert.
 	createMarkup: ->
 		super()
+		@viewerGeneration += 1
+		generation = @viewerGeneration
 		assetInfo = @__easUrl(@asset)
 		assetInfo = @fallbackAssetInfo(@asset) unless assetInfo?.url or assetInfo?.type
 		console.debug('[UBHD3DViewerPlugin] createMarkup: initial assetInfo type=', assetInfo?.type, 'url=', assetInfo?.url)
@@ -583,6 +714,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 
 		if request?
 			request.done (assetServerData) =>
+				return unless generation is @viewerGeneration and @outerDiv?
 				if assetServerData?.error
 					console.warn('[UBHD3DViewerPlugin] createMarkup: EAS full-asset request returned an error payload, falling back to initial assetInfo.', assetServerData.error)
 					@__createMarkup(assetInfo) if assetInfo?.url
@@ -590,6 +722,7 @@ class UBHD3DViewerPlugin extends AssetDetail
 				console.debug('[UBHD3DViewerPlugin] createMarkup: EAS full-asset request succeeded, re-deriving assetInfo from full data.')
 				@__createMarkup(null, assetServerData)
 			.fail (jqXHR, textStatus, errorThrown) =>
+				return unless generation is @viewerGeneration and @outerDiv?
 				console.error('[UBHD3DViewerPlugin] createMarkup: EAS full-asset request failed.', textStatus, errorThrown, jqXHR?.status)
 				@__createMarkup(assetInfo) if assetInfo?.url
 			return
@@ -635,7 +768,9 @@ class UBHD3DViewerPlugin extends AssetDetail
 		CUI.dom.append(@outerDiv, viewerDiv)
 
 		allCandidates = [assetInfo].concat(assetInfo.alternatives or [])
+		generation = @viewerGeneration
 		@__pickFirstAccessible(allCandidates).then((chosen) =>
+			return unless generation is @viewerGeneration and @outerDiv?
 			unless chosen
 				viewerDiv.textContent = '3D-Datei kann mit den aktuellen Rechten nicht geladen werden.'
 				return
@@ -667,5 +802,6 @@ sortVariants = (a, b) ->
 # Registriert das Plugin erst nach verfuegbarer Session im FYLR-Frontend.
 # Anschliessend wird die zugehoerige Plugin-CSS ueber den Plugin-Manager geladen.
 ez5.session_ready =>
+	NATIVE_VIEWER_ADAPTER_READY = installNativeViewerSwitch()
 	AssetBrowser?.plugins?.registerPlugin?(UBHD3DViewerPlugin)
 	ez5.pluginManager.getPlugin('fylr-plugin-ubhd-3d-viewer')?.loadCss?()

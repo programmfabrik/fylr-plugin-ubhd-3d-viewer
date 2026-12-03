@@ -2,6 +2,24 @@
 
 Der Ablauf ist im CoffeeScript geregelt.
 
+## Globale Auswahl und Modellpfade
+
+`use_ubhd` wählt exklusiv UBHD oder den nativen `SplatViewer`. Der native Viewer
+wird außerhalb der Plugin-Registry erzeugt; ein API-geprüfter Adapter begrenzt
+seine Schaltfläche, seinen Autostart und seinen Start auf den nativen Modus.
+Bei nicht unterstützter API bleibt UBHD deaktiviert. Nach Konfigurationsänderungen
+müssen alle geöffneten fylr-Seiten neu geladen werden; Rezepte werden nicht geändert.
+
+Die Auswahl bevorzugt fertige `viewer`-/`viewer_nexus`-Versionen. Erkanntes
+Draco-GLB und NXZ werden direkt aus dem Original geladen. Fehlerhafte oder
+gesperrte Versionen sind auch aus der URL-Fallbacksuche ausgeschlossen.
+PLY wird nur über ein fertiges NXZ dargestellt. Konvertierung und Komprimierung
+gehören zum Recipes-Plugin, nicht zum Viewer.
+
+Beim Schließen wird das Iframe entladen. Eine Generationsprüfung verhindert,
+dass verspätete API-Antworten oder URL-Probes einen geschlossenen Viewer montieren.
+URL-Probes sind auf zehn Sekunden begrenzt und werden beim Schließen abgebrochen.
+
 ## Schritt 1 — Dateikopf und Klassendeklaration
 
 ```
@@ -131,7 +149,9 @@ modelPriorityForExtension: (extension) ->
         else null
 ```
 
-`modelPriorityForExtension` gibt die Priorität einer Asset-Version als Zahl zurück: nxs (6) > glb (5) > nxz/gltf (4) > ptm (3) > rti (2).
+`modelPriorityForExtension` gibt die Format-Basispriorität zurück.
+`__processVersion` ergänzt den Vorrang fertiger Viewer-Derivate und des
+NXZ-Originals; erkanntes Draco-GLB erhält in `__easUrl` ebenfalls Originalvorrang.
 
 ## Schritt 7 — URL-Normalisierung mit Access-Token
 
@@ -163,7 +183,7 @@ Geschützte Assets können zunächst nicht angezeigt werden, weil der Viewer in 
 
 `__processVersion` prüft eine einzelne Version der Reihe nach auf vier Fälle: ein bereits entpacktes glTF-Archiv, ein bereits entpacktes RTI-Archiv, ein noch nicht entpacktes ZIP, das nur am Dateinamen (.rti.zip) als RTI erkannt wird, und zuletzt die generische Erkennung über die Dateiendung. 
 
-Dafür übersetzt `__processVersion(version, variantFilename = '')` EAS-Daten (EAS = "External Asset Store") einer Version in das interne `assetInfo`-Format:
+Dafür übersetzt `__processVersion(version, variantFilename = '', versionName = '')` EAS-Daten (EAS = "External Asset Store") einer Version in das interne `assetInfo`-Format:
 
 ```
 assetInfo =

@@ -13,3 +13,20 @@ plugin:
     url: fylr-plugin-ubhd-3d-viewer.js
     css: fylr-plugin-ubhd-3d-viewer.css
 base_url_prefix: "webfrontend"
+
+base_config:
+  - name: ubhd_3d_viewer
+    unauthenticated_visible: true
+    parameters:
+      use_ubhd: {type: bool, default: true, position: 0}
+      format_obj: {type: bool, default: true, position: 1}
+      format_glb: {type: bool, default: true, position: 2}
+      format_gltf: {type: bool, default: true, position: 3}
+      format_ply: {type: bool, default: true, position: 4}
+      format_nxs: {type: bool, default: true, position: 5}
+      format_nxz: {type: bool, default: true, position: 6}
+      format_rti: {type: bool, default: true, position: 7}
+      auto_start:
+        type: bool
+        default: true
+        position: 8
