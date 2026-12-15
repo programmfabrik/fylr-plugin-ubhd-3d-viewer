@@ -1,30 +1,29 @@
 # fylr-plugin-ubhd-3d-viewer
 
-UBHD 3D Viewer für die Asset-Detailansicht in FYLR.
-Konvertierung und Vorschaubilder liefert das [Recipes-Plugin](https://github.com/programmfabrik/fylr-plugin-ubhd-3d-recipes).
+UBHD 3D Viewer für die Asset-Detailansicht in FYLR. Konvertierung und
+Vorschaubilder liefert das separate
+[Recipes-Plugin](https://github.com/programmfabrik/fylr-plugin-ubhd-3d-recipes).
 
 ## Nutzung
 
-Unter **Basis-Konfiguration → Plugins → fylr-plugin-ubhd-3d-viewer** lassen sich
-global **UBHD statt nativem 3D Viewer verwenden**, Originalformate und Autostart
-auswählen; standardmäßig ist UBHD aktiviert. Abwählen aktiviert den nativen
-Viewer und deaktiviert UBHD. Nach dem Speichern alle geöffneten fylr-Seiten neu laden.
-Manueller UBHD-Aufruf über **360°**. Renditions bleiben unverändert.
-Die globale Auswahl ist exklusiv, auch für nicht unterstützte Formate.
-Der native Viewer behält seine eigenen Formatgrenzen und seinen manuellen Start.
-Draco-Originale und Nexus sind im aktuellen nativen Viewer nicht direkt darstellbar;
-für Draco benötigt der native Pfad ein geeignetes natives Derivat.
+Unter **Basis-Konfiguration → Plugins → fylr-plugin-ubhd-3d-viewer** lassen
+sich der globale Viewer-Switch, die Originalformate und der Autostart
+einstellen. UBHD ist standardmäßig aktiviert; ein manueller Aufruf erfolgt über
+**360°**. Nach Änderungen alle geöffneten FYLR-Seiten neu laden.
 
-Der Switch verwendet einen geprüften Adapter für fylrs eingebauten `SplatViewer`
-(FYLR 6). Bei unbekannter API bleibt UBHD deaktiviert; nach fylr-Updates prüfen.
-Eigene fertige Modelle haben Vorrang; erkanntes Draco-GLB und NXZ werden direkt
-aus dem Original geladen. Beim Schließen wird das Viewer-Iframe entladen.
+Die Auswahl zwischen UBHD und dem nativen Viewer gilt global, auch für nicht
+unterstützte Formate. Sie verändert keine Renditions. Bei unbekannter nativer
+Viewer-API bleibt UBHD deaktiviert; nach FYLR-Updates den Adapter prüfen.
 
 - **GLB** empfohlen; **glTF** nur mit eingebetteten Buffern und Texturen.
-- **OBJ** nur Geometrie, ohne externe Materialien oder Texturen.
-- **Nexus:** `.nxs`-/`.nxz`-Dateien; NXZ muss Corto-komprimiert sein.
-- **PLY:** Darstellung über das NXZ-Derivat des Recipes-Plugins, kein direkter PLY-Loader.
-- **RTI:** `.rti.zip` mit `info.json` und Plane-Bildern im ZIP-Root, keine rohen `.ptm`-/`.rti`-Dateien.
+- **OBJ:** nur Geometrie, ohne externe Materialien oder Texturen.
+- **Nexus:** `.nxs` und Corto-komprimiertes `.nxz`.
+- **PLY:** nur über ein NXZ-Derivat des Recipes-Plugins.
+- **RTI:** `.rti.zip` mit `info.json` und Plane-Bildern im ZIP-Root; keine rohen
+  `.ptm`-/`.rti`-Dateien.
+
+Der native Viewer hat eigene Formatgrenzen und unterstützt Draco-Originale und
+Nexus nicht direkt; für Draco benötigt er ein geeignetes natives Derivat.
 
 ## Build
 
@@ -32,8 +31,13 @@ Mit Node.js und npm:
 
 ```bash
 git submodule update --init --recursive
-make build
 make zip
 ```
 
-Paket: `build/fylr-plugin-ubhd-3d-viewer.zip`.
+Das Paket liegt unter `build/fylr-plugin-ubhd-3d-viewer.zip`. Alternativ nutzt
+`make zip-prebuilt` das eingecheckte Three.js-Viewer-Bundle.
+
+## Dokumentation
+
+- [Viewer-Ablauf und Einstellungen](docs/UBHD3DViewerPlugin.md)
+- [Versionen und Kompatibilität](docs/compatibility.md)
